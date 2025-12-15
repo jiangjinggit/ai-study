@@ -1,0 +1,47 @@
+sequenceDiagram
+    autonumber
+    participant User as 👤 User<br>(用户)
+    participant Host as 🖥️ MCP Host<br>(客户端/如Claude Desktop)
+    participant LLM as 🧠 LLM<br>(云端大模型/如Claude 3.5)
+    participant Server as 🔌 MCP Server<br>(本地服务/插件)
+    participant External as ☁️ External API<br>(GitHub/数据库/Slack)
+
+    Note over Host, Server: 🟢 第一阶段：初始化 (软件启动时)
+    
+    Host->>Server: 1. Initialize (握手请求)
+    Server-->>Host: 2. Capabilities (确认协议版本)
+    
+    Host->>Server: 3. List Tools (你有哪些功能?)
+    Server-->>Host: 4. Tools List (返回工具描述菜单)<br/>例: [{"name": "get_git_commit", "desc": "查代码提交"}]
+    
+    Note right of Host: Host 将工具描述<br/>暂存，准备随时发给 AI
+
+    %% 分隔线
+    Note over User, External: 🔵 第二阶段：交互与执行 (用户提问时)
+
+    User->>Host: 5. "查一下 Project X 本周的提交记录"
+    
+    Note right of Host: Host 组装提示词 (System Prompt)<br/>包含：用户问题 + 上面的工具描述
+    
+    Host->>LLM: 6. 发送请求 (Text + Tools Definition)
+    
+    Note right of LLM: AI 思考：<br/>"在这个上下文里，我需要查提交记录。<br/>我要调用 get_git_commit 工具。"
+    
+    LLM-->>Host: 7. 响应决策 (Stop & Call Tool)<br/>内容: Call "get_git_commit", Args: {"repo": "Project X"}
+    
+    Note right of Host: Host 拦截到 AI 的调用请求<br/>通过 MCP 协议转发给 Server
+    
+    Host->>Server: 8. MCP Tool Call Request<br/>(JSON-RPC 调用)
+    
+    Server->>External: 9. 真实 API 调用 (HTTP/SQL)
+    External-->>Server: 10. 返回原始数据 (JSON)
+    
+    Server-->>Host: 11. MCP Tool Call Result<br/>(标准化后的文本结果)
+    
+    Note right of Host: Host 把执行结果<br/>作为新上下文再次发给 AI
+    
+    Host->>LLM: 12. 发送请求 (包含工具运行结果)
+    
+    LLM-->>Host: 13. 自然语言总结<br/>"本周共有 3 次提交，修复了登录 Bug..."
+    
+    Host->>User: 14. 展示最终回答
